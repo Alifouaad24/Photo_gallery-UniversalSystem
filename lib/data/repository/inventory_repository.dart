@@ -214,7 +214,7 @@ class InventoryRepository {
 
       // TODO: عدّل المسار حسب الـ base URL الفعلي عندك (Controller route)
       final response = await _dio.post(
-        '/api/inventory/UploadImagesToCloudinary',
+        '/inventory/UploadImagesToCloudinary',
         data: formData,
       );
 

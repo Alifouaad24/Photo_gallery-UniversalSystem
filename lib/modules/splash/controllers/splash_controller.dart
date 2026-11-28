@@ -14,9 +14,11 @@ class SplashController extends GetxController {
   int? selectedBusinessId;
   List<Map<String, dynamic>> Response = List.empty();
   @override
-  void onInit() async {
+  void onInit() {
     super.onInit();
-    initializeSettings();
+    // لا تستدعي initializeSettings هنا: AuthController ينشئ SplashController
+    // أيضًا، وكان ذلك يسبب حلقة لا نهائية إلى شاشة الدخول.
+    // شاشة البداية تستدعيها بنفسها، وAuthController بعد نجاح الدخول.
   }
 
   void selectBusiness(Business business) {
@@ -76,38 +78,63 @@ class SplashController extends GetxController {
     );
   }
 
-  Future<void> initializeSettings() async {
-    final result = await authRepository.GetMyData();
+ Future<void> initializeSettings() async {
+  // لا تبدأ تحميل بيانات المستخدم بدون Token
+  final token = storageService.readString('token');
 
-    result.fold(
-      (error) {
-        Get.toNamed(Routes.login);
-      },
-      (data) {
-        userResponse = data;
-        storageService.writeString('usaerName', data.userName);
-
-        selectedBusinessId = storageService.readInt('business_id');
-        if (selectedBusinessId == null &&
-            userResponse != null &&
-            userResponse!.businesses.isNotEmpty) {
-          storageService.writeInt(
-            'business_id',
-            userResponse!.businesses.first.businessId,
-          );
-          storageService.writeString(
-            'business_Name',
-            userResponse!.businesses.first.businessName,
-          );
-        }
-
-        update();
-        Get.toNamed(Routes.home);
-      },
-    );
-    await getMyGroups();
+  if (token == null || token.isEmpty) {
+    await storageService.remove('business_id');
+    Get.offAllNamed(Routes.login);
+    return;
   }
 
+  final result = await authRepository.GetMyData();
+
+  // ربما المستخدم سجل خروج أثناء انتظار API
+  final currentToken = storageService.readString('token');
+  if (currentToken == null || currentToken.isEmpty) return;
+
+  final success = result.fold(
+    (error) => false,
+    (data) {
+      userResponse = data;
+
+      storageService.writeString('usaerName', data.userName);
+
+      selectedBusinessId = storageService.readInt('business_id');
+
+      if (selectedBusinessId == null && data.businesses.isNotEmpty) {
+        final firstBusiness = data.businesses.first;
+
+        storageService.writeInt(
+          'business_id',
+          firstBusiness.businessId,
+        );
+
+        storageService.writeString(
+          'business_Name',
+          firstBusiness.businessName,
+        );
+
+        selectedBusinessId = firstBusiness.businessId;
+      }
+
+      update();
+      return true;
+    },
+  );
+
+  // إذا فشل GetMyData لا تنفذ GetMyGroups
+  if (!success) {
+    await storageService.remove('token');
+    await storageService.remove('business_id');
+    Get.offAllNamed(Routes.login);
+    return;
+  }
+
+  // فقط بعد نجاح GetMyData
+  await getMyGroups();
+}
   int? selectedGroupId;
 
 Map<String, dynamic>? get selectedGroup {

@@ -245,7 +245,7 @@ class _TextScannerScreenState extends State<TextScannerScreen>
     final compact = rawText.replaceAll(RegExp(r'[\s\-_.]'), '');
 
     // 3) النمط: حرفان أو أكثر في البداية، ثم أرقام فقط
-    final pattern = RegExp(r'[A-Za-z]{2,}\d+');
+    final pattern = RegExp(r'[Ss][A-Za-z]\d+');
 
     // 4) نجمع كل التطابقات اللي طولها 12 فأكثر
     final matches = pattern.allMatches(compact).map((m) => m.group(0)!).where((s) => s.length >= 12).toList();
