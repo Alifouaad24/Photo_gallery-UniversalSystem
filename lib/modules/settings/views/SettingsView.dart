@@ -58,6 +58,31 @@ class SettingsView extends StatelessWidget {
               ],
             ),
 
+            // ========== قسم حقول الـ BIO الإجبارية ==========
+            _SettingsSection(
+              icon: Icons.fingerprint_rounded,
+              iconColor: Colors.redAccent,
+              title: 'حقول الـ BIO الإجبارية',
+              subtitle: 'الحقول المفعّلة إذا كانت فارغة يظهر زر BIO باللون الأحمر',
+              children: [
+                for (final (i, f) in const [
+                  (BioRequirements.sizeKey, 'Size', 'المقاس'),
+                  (BioRequirements.brandKey, 'Brand', 'الماركة'),
+                  (BioRequirements.platformKey, 'Platform', 'المنصة'),
+                  (BioRequirements.categoryKey, 'Category', 'التصنيف'),
+                  (BioRequirements.conditionKey, 'Item Condition', 'حالة المنتج'),
+                ].indexed) ...[
+                  if (i > 0) const Divider(height: 1),
+                  _SwitchRow(
+                    title: f.$2,
+                    description: f.$3,
+                    value: c.bioRequired[f.$1] ?? false,
+                    onChanged: (v) => c.setBioRequired(f.$1, v),
+                  ),
+                ],
+              ],
+            ),
+
             // ========== لإضافة قسم جديد مستقبلاً ==========
             // انسخ _SettingsSection وغيّر العنوان والأيقونة والإعدادات
           ],

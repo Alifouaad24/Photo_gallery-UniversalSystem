@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:photo_gallery/app/services/StorageService.dart';
 import 'package:photo_gallery/models/inventoryModel.dart';
 import 'package:photo_gallery/modules/inventory/controllers/inventory_controller.dart';
 import 'package:photo_gallery/modules/settings/controllers/setting_controller.dart';
@@ -87,9 +88,50 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
   late TextEditingController _qtyController;
   late TextEditingController _sizeController;
 
-  // إظهار الحقول حسب الإعدادات
-  final bool _showSize = SettingsController.isSizeEnabled;
-  final bool _showCondition = SettingsController.isConditionEnabled;
+  // وضع المنتج (UPC / SKU) + حقول الـ BIO الإجبارية من الإعدادات
+  // (نفس منطق زر الـ BIO بصفحة المخزون)
+  final bool _isSku =
+      (Get.find<StorageLocalService>().readString('product_key') ?? '')
+          .trim()
+          .toLowerCase() ==
+      'sku';
+  late final BioRequirements _req = BioRequirements.current(isSku: _isSku);
+
+  // إظهار الحقول حسب الإعدادات — والحقل الإجباري بالـ BIO يظهر دايمًا
+  late final bool _showSize = SettingsController.isSizeEnabled || _req.size;
+  late final bool _showCondition =
+      SettingsController.isConditionEnabled || _req.itemCondition;
+
+  bool _blank(TextEditingController c) => c.text.trim().isEmpty;
+
+  // هل الحقل ناقص؟ (إجباري حسب الإعدادات/الوضع + فاضي) → إطار أحمر
+  bool get _categoryMissing => _req.category && _selectedCategory == null;
+  bool get _platformMissing => _req.platform && _selectedPlatform == null;
+  bool get _conditionMissing =>
+      _req.itemCondition && _selectedCondition == null;
+  // المقاس ما بيتعبّى مسبقًا، فلو المنتج عنده size_id نعتبره موجود
+  bool get _sizeMissing =>
+      _req.size && widget.item.sizeId == null && _blank(_sizeController);
+  bool get _brandMissing => _req.brand && _blank(_brandingController);
+  bool get _titleMissing => !_isSku && _blank(_descriptionController);
+  bool get _detailsMissing {
+    final d = _detailsController.text.trim();
+    return !_isSku && (d.isEmpty || d == ';');
+  }
+
+  bool get _priceMissing =>
+      double.tryParse(_itemPriceController.text.trim()) == null;
+
+  List<String> get _missingFields => [
+    if (_titleMissing) 'Title',
+    if (_detailsMissing) 'Description',
+    if (_priceMissing) 'Price',
+    if (_categoryMissing) 'Category',
+    if (_platformMissing) 'Platform',
+    if (_brandMissing) 'Brand',
+    if (_sizeMissing) 'Size',
+    if (_conditionMissing) 'Condition',
+  ];
   PlatformModel? _selectedPlatform;
   CategoryModel? _selectedCategory;
   ItemConditionModel? _selectedCondition;
@@ -113,7 +155,7 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
       text: item.item?.itemDetails ?? "",
     );
     _itemPriceController = TextEditingController(
-      text: '${item.item?.basePrice?.toString()}\$' ?? "",
+      text: item.item?.basePrice?.toString() ?? "",
     );
     _warehousePriceController = TextEditingController(
       text: item.sitePrice?.toString(),
@@ -152,6 +194,8 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
       _itemPriceController,
       _warehousePriceController,
       _qtyController,
+      _brandingController,
+      _sizeController,
     ]) {
       c.addListener(() {
         if (mounted) setState(() {});
@@ -164,6 +208,7 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
   @override
   void dispose() {
     _descriptionController.dispose();
+    _brandingController.dispose();
     _detailsController.dispose();
     _itemPriceController.dispose();
     _qtyController.dispose();
@@ -265,7 +310,44 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
 
                 const SizedBox(height: 8),
                 const Divider(height: 1),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
+
+                // ملخص الحقول الناقصة (نفس اللي يخلي زر الـ BIO أحمر)
+                if (_missingFields.isNotEmpty) ...[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.red.withOpacity(0.06),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.red.withOpacity(0.4)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.fingerprint_rounded,
+                          color: Colors.red,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            "Missing: ${_missingFields.join(', ')}",
+                            style: const TextStyle(
+                              color: Colors.red,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
 
                 Flexible(
                   child: SingleChildScrollView(
@@ -279,7 +361,7 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
                           decoration: _inputDecoration(
                             hint: "اختر الفئة",
                             icon: Icons.category_outlined,
-                            isEmpty: _selectedCategory == null,
+                            isEmpty: _categoryMissing,
                           ),
                           items: widget.categories
                               .map(
@@ -310,7 +392,7 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
                           decoration: _inputDecoration(
                             hint: "اختر المنصة",
                             icon: Icons.devices_other_outlined,
-                            isEmpty: _selectedPlatform == null,
+                            isEmpty: _platformMissing,
                           ),
                           items: widget.platforms
                               .map(
@@ -343,7 +425,7 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
                             decoration: _inputDecoration(
                               hint: "اختر الحالة",
                               icon: Icons.flag_outlined,
-                              isEmpty: _selectedCondition == null,
+                              isEmpty: _conditionMissing,
                             ),
                             items: widget.conditions
                                 .map(
@@ -377,6 +459,7 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
                             decoration: _inputDecoration(
                               hint: "اكتب المقاس",
                               icon: Icons.straighten_rounded,
+                              isEmpty: _sizeMissing,
                             ),
                           ),
                           const SizedBox(height: 16),
@@ -390,7 +473,7 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
                           decoration: _inputDecoration(
                             hint: "اكتب وصف المنتج",
                             icon: Icons.description_outlined,
-                            isEmpty: _descriptionController.text.isEmpty,
+                            isEmpty: _titleMissing,
                           ),
                         ),
 
@@ -404,7 +487,7 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
                           decoration: _inputDecoration(
                             hint: "اكتب تفاصيل إضافية",
                             icon: Icons.list_alt_rounded,
-                            isEmpty: _detailsController.text.isEmpty,
+                            isEmpty: _detailsMissing,
                           ),
                         ),
 
@@ -427,8 +510,7 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
                                     decoration: _inputDecoration(
                                       hint: "0.00",
                                       icon: Icons.sell_outlined,
-                                      isEmpty:
-                                          _itemPriceController.text.isEmpty,
+                                      isEmpty: _priceMissing,
                                     ),
                                   ),
                                 ],
@@ -450,9 +532,6 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
                                     decoration: _inputDecoration(
                                       hint: "0.00",
                                       icon: Icons.warehouse_outlined,
-                                      isEmpty: _warehousePriceController
-                                          .text
-                                          .isEmpty,
                                     ),
                                   ),
                                 ],
@@ -471,7 +550,6 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
                           decoration: _inputDecoration(
                             hint: "0",
                             icon: Icons.production_quantity_limits,
-                            isEmpty: _qtyController.text.isEmpty,
                           ),
                         ),
 
@@ -480,12 +558,10 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
                         TextFormField(
                           controller: _brandingController,
                           enabled: !_isSaving,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
                           decoration: _inputDecoration(
-                            hint: "",
+                            hint: "اكتب الماركة",
                             icon: Icons.branding_watermark,
+                            isEmpty: _brandMissing,
                           ),
                         ),
                         const SizedBox(height: 18),

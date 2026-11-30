@@ -1,3 +1,5 @@
+import 'package:photo_gallery/modules/settings/controllers/setting_controller.dart';
+
 class InventoryModel {
   final int? inventoryId;
   final String? productName;
@@ -25,6 +27,8 @@ class InventoryModel {
 
   final ItemConditionModel? itemCondition;
   final int? itemConditionId;
+
+  final int? sizeId;
 
   final int? businessId;
 
@@ -62,6 +66,40 @@ class InventoryModel {
     return priceOk && platformOk && categoryOk;
   }
 
+  /// الحقول الناقصة بالـ BIO حسب الإعدادات (نفس منطق لوحة التحكم على الويب).
+  /// UPC: العنوان + الوصف + السعر دايمًا إجبارية. SKU: السعر دايمًا إجباري.
+  /// Category / Platform / Brand / Size / Condition إجبارية فقط لو مفعّلة.
+  List<String> missingBioFields(BioRequirements req, {required bool isSku}) {
+    final m = <String>[];
+    if (!isSku) {
+      if ((item?.itemDescription ?? '').trim().isEmpty) m.add('Title');
+      final details = (item?.itemDetails ?? '').trim();
+      if (details.isEmpty || details == ';') m.add('Description');
+    }
+    if (item?.basePrice == null) m.add('Price');
+
+    if (req.category &&
+        item?.categoryId == null &&
+        (item?.category?.name ?? '').trim().isEmpty) {
+      m.add('Category');
+    }
+    if (req.platform &&
+        item?.platformId == null &&
+        item?.platform?.platformId == null) {
+      m.add('Platform');
+    }
+    if (req.brand && item?.carBrandId == null && item?.carBrand == null) {
+      m.add('Brand');
+    }
+    if (req.size && sizeId == null) m.add('Size');
+    if (req.itemCondition &&
+        itemConditionId == null &&
+        itemCondition?.itemConditionId == null) {
+      m.add('Condition');
+    }
+    return m;
+  }
+
   InventoryModel copyWith({int? qty}) {
     return InventoryModel(
       inventoryId: inventoryId,
@@ -94,6 +132,7 @@ class InventoryModel {
     this.itemId,
     this.itemCondition,
     this.itemConditionId,
+    this.sizeId,
     this.businessId,
     this.ebayInvID,
     this.ebayOfferID,
@@ -137,6 +176,7 @@ class InventoryModel {
           ? null
           : ItemConditionModel.fromJson(json['itemCondition']),
       itemConditionId: json['itemConditionId'],
+      sizeId: json['size_id'] ?? json['sizeId'],
       businessId: json['business_id'],
       ebayInvID: json['ebayInvID'],
       ebayOfferID: json['ebayOfferID'],
@@ -248,6 +288,7 @@ class ItemModel {
   final double? width;
   final double? length;
   final dynamic? carBrand;
+  final int? carBrandId;
 
   // Unit
 
@@ -304,6 +345,7 @@ class ItemModel {
     this.width,
     this.length,
     this.carBrand,
+    this.carBrandId,
     this.description,
     this.weight,
     this.internet,
@@ -345,6 +387,7 @@ class ItemModel {
       width: (json['width'] as num?)?.toDouble(),
       length: (json['length'] as num?)?.toDouble(),
       carBrand: json['carBrand'],
+      carBrandId: json['carBrandId'],
 
 
       // General

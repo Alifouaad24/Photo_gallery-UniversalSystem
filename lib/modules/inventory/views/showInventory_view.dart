@@ -9,6 +9,7 @@ import 'package:photo_gallery/modules/camera/controllers/camera_controller.dart'
 import 'package:photo_gallery/modules/inventory/controllers/inventory_controller.dart';
 import 'package:photo_gallery/modules/inventory/views/BarcodeScannerView.dart';
 import 'package:photo_gallery/modules/inventory/views/EditInventoryResult.dart';
+import 'package:photo_gallery/modules/settings/controllers/setting_controller.dart';
 
 /// -------- Design tokens --------
 class _Palette {
@@ -41,7 +42,7 @@ class ShowinventoryView extends StatelessWidget {
     }
   }
 
-  /// ترتيب بسيط: العناصر "الغير منجزة" (isBiometricComplete != true)
+  /// ترتيب بسيط: العناصر اللي الـ BIO تبعها ناقص (حسب الإعدادات)
   /// دايمًا فوق، والمنجزة تحت.
   List<InventoryModel> _sorted(List<InventoryModel> list) {
     final isSku =
@@ -49,10 +50,11 @@ class ShowinventoryView extends StatelessWidget {
             .trim()
             .toLowerCase() ==
         'sku';
+    final req = BioRequirements.current(isSku: isSku);
     final sortedList = [...list];
     sortedList.sort((a, b) {
-      final aDone = isSku ? a.isSkuBiometricComplete : a.isBiometricComplete;
-      final bDone = isSku ? b.isSkuBiometricComplete : b.isBiometricComplete;
+      final aDone = a.missingBioFields(req, isSku: isSku).isEmpty;
+      final bDone = b.missingBioFields(req, isSku: isSku).isEmpty;
       if (aDone == bDone) return 0;
       return aDone ? 1 : -1; // الغير منجز (false) يطلع الأول
     });
@@ -457,9 +459,12 @@ class _SimpleInventoryCard extends StatelessWidget {
 
     final hasUpc = (item.upc ?? item.item?.upc ?? "").isNotEmpty;
     final hasSku = (item.sku ?? item.item?.sku ?? "").isNotEmpty;
-    final isBio = isSku
-        ? item.isSkuBiometricComplete
-        : item.isBiometricComplete == true;
+    // الحقول الناقصة حسب إعدادات الـ BIO (Size / Brand / Platform / Category / Condition)
+    final missingBio = item.missingBioFields(
+      BioRequirements.current(isSku: isSku),
+      isSku: isSku,
+    );
+    final isBio = missingBio.isEmpty;
 
     final isScraped = item.item?.isScraped == true;
 
@@ -539,6 +544,9 @@ class _SimpleInventoryCard extends StatelessWidget {
                   icon: Icons.fingerprint_rounded,
                   label: "BIO",
                   done: isBio,
+                  tooltip: isBio
+                      ? 'Complete'
+                      : 'Missing: ${missingBio.join(', ')}',
                   // لو ناقص، الضغط بيفتح ديالوج إكمال البيانات وحفظها
                   onTap: () => _openBioDialog(context),
                 ),
@@ -625,12 +633,14 @@ class _StatusIcon extends StatelessWidget {
   final String label;
   final bool done;
   final VoidCallback? onTap;
+  final String? tooltip;
 
   const _StatusIcon({
     required this.icon,
     required this.label,
     required this.done,
     this.onTap,
+    this.tooltip,
   });
 
   @override
@@ -638,7 +648,7 @@ class _StatusIcon extends StatelessWidget {
     final color = done ? _Palette.success : _Palette.danger;
     final bg = done ? _Palette.successSoft : _Palette.dangerSoft;
 
-    return InkWell(
+    final button = InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
       child: Container(
@@ -646,8 +656,9 @@ class _StatusIcon extends StatelessWidget {
         decoration: BoxDecoration(
           color: bg,
           borderRadius: BorderRadius.circular(14),
+          // ناقص + قابل للضغط → إطار أحمر واضح
           border: (!done && onTap != null)
-              ? Border.all(color: color.withOpacity(0.4))
+              ? Border.all(color: _Palette.danger, width: 1.6)
               : null,
         ),
         child: Column(
@@ -667,6 +678,9 @@ class _StatusIcon extends StatelessWidget {
         ),
       ),
     );
+
+    if (tooltip == null) return button;
+    return Tooltip(message: tooltip!, child: button);
   }
 }
 

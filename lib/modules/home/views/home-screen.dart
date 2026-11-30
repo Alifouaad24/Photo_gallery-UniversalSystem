@@ -41,7 +41,7 @@ class HomeScreen extends StatelessWidget {
                   ),
 
                   const Padding(
-                    padding: EdgeInsets.fromLTRB(20, 0, 20, 14),
+                    padding: EdgeInsets.fromLTRB(20, 0, 20, 0),
                     child: Text(
                       "Quick Actions",
                       style: TextStyle(

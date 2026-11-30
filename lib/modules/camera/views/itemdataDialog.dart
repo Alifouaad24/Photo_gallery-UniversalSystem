@@ -104,7 +104,7 @@ class _AddItemDetailsDialogState extends State<_AddItemDetailsDialog> {
       text: initial?.warehousePrice?.toString() ?? "",
     );
     _qtyController = TextEditingController(
-      text: initial?.qty?.toString() ?? "",
+      text: initial?.qty?.toString() ?? "1",
     ); // <-- جديد
     _sizeController = TextEditingController(text: initial?.size ?? "");
 
