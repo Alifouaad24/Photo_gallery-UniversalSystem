@@ -1874,6 +1874,7 @@ class _AddnewitemtoinventoryState extends State<Addnewitemtoinventory> {
       categories: cameraController.categories,
       platforms: cameraController.platforms,
       conditions: cameraController.conditions,
+      sizes: cameraController.sizes,
       initialValue: cameraController.newItemDetails,
       onSave: (result) {
         setState(() {

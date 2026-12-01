@@ -408,6 +408,7 @@ class _SimpleInventoryCard extends StatelessWidget {
       platforms: controller.platforms,
       categories: controller.categories,
       conditions: controller.conditions,
+      sizes: controller.sizes,
       onSave: (result) async {
         await controller.updateInventoryItem(item.inventoryId!, result);
       },

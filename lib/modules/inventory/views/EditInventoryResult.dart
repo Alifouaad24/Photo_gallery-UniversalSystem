@@ -20,7 +20,7 @@ class EditInventoryResult {
   final double? warehousePrice; // سعر المخزن
   final List<File> newImages;
   final int? qty;
-  final String? size; // يظهر فقط لو مفعّل من الإعدادات
+  final SizeModel? size; // يظهر فقط لو مفعّل من الإعدادات
 
   EditInventoryResult({
     required this.category,
@@ -43,6 +43,7 @@ void showEditInventoryDialog(
   required List<CategoryModel> categories,
   required List<ItemConditionModel> conditions,
   required List<PlatformModel> platforms,
+  List<SizeModel> sizes = const [],
   required Future<void> Function(EditInventoryResult result) onSave,
 }) {
   Get.dialog(
@@ -51,6 +52,7 @@ void showEditInventoryDialog(
       categories: categories,
       platforms: platforms,
       conditions: conditions,
+      sizes: sizes,
       onSave: onSave,
     ),
     barrierDismissible: false,
@@ -62,6 +64,7 @@ class _EditInventoryDialog extends StatefulWidget {
   final List<CategoryModel> categories;
   final List<PlatformModel> platforms;
   final List<ItemConditionModel> conditions;
+  final List<SizeModel> sizes;
   final Future<void> Function(EditInventoryResult result) onSave;
 
   const _EditInventoryDialog({
@@ -69,6 +72,7 @@ class _EditInventoryDialog extends StatefulWidget {
     required this.categories,
     required this.platforms,
     required this.conditions,
+    required this.sizes,
     required this.onSave,
   });
 
@@ -86,7 +90,6 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
   late TextEditingController _itemPriceController;
   late TextEditingController _warehousePriceController;
   late TextEditingController _qtyController;
-  late TextEditingController _sizeController;
 
   // وضع المنتج (UPC / SKU) + حقول الـ BIO الإجبارية من الإعدادات
   // (نفس منطق زر الـ BIO بصفحة المخزون)
@@ -109,9 +112,16 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
   bool get _platformMissing => _req.platform && _selectedPlatform == null;
   bool get _conditionMissing =>
       _req.itemCondition && _selectedCondition == null;
-  // المقاس ما بيتعبّى مسبقًا، فلو المنتج عنده size_id نعتبره موجود
-  bool get _sizeMissing =>
-      _req.size && widget.item.sizeId == null && _blank(_sizeController);
+  bool get _sizeMissing => _req.size && _selectedSize == null;
+
+  // المقاسات المتاحة حسب الفئة المختارة (المقاس بدون فئة يظهر دايمًا)
+  List<SizeModel> get _availableSizes {
+    final catId = _selectedCategory?.categoryId;
+    if (catId == null) return widget.sizes;
+    return widget.sizes
+        .where((s) => s.categoryId == null || s.categoryId == catId)
+        .toList();
+  }
   bool get _brandMissing => _req.brand && _blank(_brandingController);
   bool get _titleMissing => !_isSku && _blank(_descriptionController);
   bool get _detailsMissing {
@@ -135,6 +145,7 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
   PlatformModel? _selectedPlatform;
   CategoryModel? _selectedCategory;
   ItemConditionModel? _selectedCondition;
+  SizeModel? _selectedSize;
 
   final List<File> _newImages = [];
   bool _isSaving = false;
@@ -161,8 +172,6 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
       text: item.sitePrice?.toString(),
     );
     _qtyController = TextEditingController(text: item.qty?.toString());
-    // TODO: اعمل prefill لما يتضاف حقل size في ItemModel
-    _sizeController = TextEditingController();
     final currentCategoryId = item.item?.categoryId;
 
     if (currentCategoryId != null && widget.categories.isNotEmpty) {
@@ -188,6 +197,13 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
       );
     }
 
+    final currentSizeId = item.sizeId;
+    if (currentSizeId != null && widget.sizes.isNotEmpty) {
+      _selectedSize = widget.sizes.firstWhereOrNull(
+        (s) => s.sizeId == currentSizeId,
+      );
+    }
+
     for (final c in [
       _descriptionController,
       _detailsController,
@@ -195,7 +211,6 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
       _warehousePriceController,
       _qtyController,
       _brandingController,
-      _sizeController,
     ]) {
       c.addListener(() {
         if (mounted) setState(() {});
@@ -212,7 +227,6 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
     _detailsController.dispose();
     _itemPriceController.dispose();
     _qtyController.dispose();
-    _sizeController.dispose();
     _warehousePriceController.dispose();
     super.dispose();
   }
@@ -258,9 +272,7 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
           double.tryParse(_warehousePriceController.text.trim()) ?? 0,
       newImages: _newImages,
       qty: int.tryParse(_qtyController.text.trim()) ?? 0,
-      size: _showSize && _sizeController.text.trim().isNotEmpty
-          ? _sizeController.text.trim()
-          : null,
+      size: _showSize ? _selectedSize : null,
     );
 
     await widget.onSave(result);
@@ -374,7 +386,16 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
                           onChanged: widget.categories.isEmpty || _isSaving
                               ? null
                               : (value) {
-                                  setState(() => _selectedCategory = value);
+                                  setState(() {
+                                    _selectedCategory = value;
+                                    // لو المقاس المختار مش تابع للفئة الجديدة نفضّيه
+                                    if (_selectedSize != null &&
+                                        !_availableSizes.contains(
+                                          _selectedSize,
+                                        )) {
+                                      _selectedSize = null;
+                                    }
+                                  });
                                 },
                           hint: widget.categories.isEmpty
                               ? const Text(
@@ -453,14 +474,42 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
 
                         if (_showSize) ...[
                           _fieldLabel("المقاس (Size)"),
-                          TextFormField(
-                            controller: _sizeController,
-                            enabled: !_isSaving,
+                          DropdownButtonFormField<SizeModel>(
+                            // المفتاح يعيد بناء الحقل لما تتغير الفئة/القيمة
+                            key: ValueKey(
+                              '${_selectedCategory?.categoryId}_${_selectedSize?.sizeId}',
+                            ),
+                            initialValue: _selectedSize,
+                            isExpanded: true,
                             decoration: _inputDecoration(
-                              hint: "اكتب المقاس",
+                              hint: "اختر المقاس",
                               icon: Icons.straighten_rounded,
                               isEmpty: _sizeMissing,
                             ),
+                            items: _availableSizes
+                                .map(
+                                  (s) => DropdownMenuItem(
+                                    value: s,
+                                    child: Text(s.description ?? "-"),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: _availableSizes.isEmpty || _isSaving
+                                ? null
+                                : (value) {
+                                    setState(() => _selectedSize = value);
+                                  },
+                            hint: widget.sizes.isEmpty
+                                ? const Text(
+                                    "سيتم تحميل المقاسات من الـ API",
+                                    style: TextStyle(fontSize: 12),
+                                  )
+                                : _availableSizes.isEmpty
+                                ? const Text(
+                                    "لا توجد مقاسات لهذه الفئة",
+                                    style: TextStyle(fontSize: 12),
+                                  )
+                                : null,
                           ),
                           const SizedBox(height: 16),
                         ],
@@ -499,7 +548,7 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  _fieldLabel("سعر الايتم"),
+                                  _fieldLabel("التكلفة (Price)"),
                                   TextFormField(
                                     controller: _itemPriceController,
                                     enabled: !_isSaving,

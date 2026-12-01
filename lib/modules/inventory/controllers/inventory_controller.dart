@@ -24,6 +24,7 @@ class InventoryController extends GetxController {
   List<InventoryModel> inventoryList = [];
   List<CategoryModel> categories = [];
   List<ItemConditionModel> conditions = [];
+  List<SizeModel> sizes = [];
   String? errorMessage;
   List<InventoryModel> filteredInventory = [];
   bool changeQty = false;
@@ -62,6 +63,7 @@ class InventoryController extends GetxController {
     if (businessId != null) {
       getInventory(businessId);
       getConditions();
+      getSizes();
       getCategories(businessId);
       getPlatforms(businessId);
     }
@@ -147,6 +149,21 @@ class InventoryController extends GetxController {
     );
 
     isLoading = false;
+    update();
+  }
+
+  Future<void> getSizes() async {
+    final result = await inventoryRepo.getAllSizes();
+
+    result.fold(
+      (error) {
+        errorMessage = error.toString();
+      },
+      (data) {
+        sizes = data;
+      },
+    );
+
     update();
   }
 
@@ -284,7 +301,8 @@ class InventoryController extends GetxController {
       warehousePrice: result.warehousePrice,
       imageUrls: uploadedImageUrls,
       qty: result.qty,
-      size: result.size,
+      size: result.size?.description,
+      sizeId: result.size?.sizeId,
     );
 
     apiResult.fold(
@@ -614,6 +632,7 @@ class InventoryController extends GetxController {
     print('itemConditionId: ${details?.condition?.itemConditionId}');
     print('invPrice: ${details?.warehousePrice?.toString()}');
     print('qty: ${details?.qty}');
+    print('size: ${details?.size?.sizeId}');
     print('========================================');
 
     final result = await inventoryRepo.updateItemInServer(
@@ -629,7 +648,8 @@ class InventoryController extends GetxController {
       itemConditionId: details?.condition?.itemConditionId,
       invPrice: details?.warehousePrice?.toString(),
       qty: details?.qty,
-      size: details?.size,
+      size: details?.size?.description,
+      sizeId: details?.size?.sizeId,
     );
 
     return result.fold(

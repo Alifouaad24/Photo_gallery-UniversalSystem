@@ -85,23 +85,30 @@ class InventoryRepository {
     }
   }
 
-  Future<Either<String, List<CategoryModel>>> getAllCategories(
-    int businessId,
-  ) async {
-    try {
-      final response = await _dio.get(
-        '/Category/${businessId}',
-        options: Options(headers: {'Authorization': 'Bearer $token'}),
-      );
-      var categories = (response.data as List)
-          .map((el) => CategoryModel.fromJson(el))
-          .toList();
+ Future<Either<String, List<CategoryModel>>> getAllCategories(
+  int businessId,
+) async {
+  try {
+    final response = await _dio.get(
+      '/Category/$businessId',
+      options: Options(
+        headers: {'Authorization': 'Bearer $token'},
+      ),
+    );
 
-      return Right(categories);
-    } on DioException catch (e) {
-      return Left(e.toString());
-    }
+    final categories = (response.data as List)
+        .map((el) => BusinessCategoryModel.fromJson(el))
+        .toList();
+
+    return Right(categories.length > 0
+        ? categories.map((e) => e.category!).toList()
+        : []);
+  } on DioException catch (e) {
+    return Left(e.toString());
+  } catch (e) {
+    return Left(e.toString());
   }
+}
 
   Future<Either<String, List<PlatformModel>>> getAllPlatforms(
     int businessId,
@@ -175,6 +182,23 @@ class InventoryRepository {
     }
   }
 
+  Future<Either<String, List<SizeModel>>> getAllSizes() async {
+    try {
+      final response = await _dio.get(
+        '/Size',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      final sizes = (response.data as List)
+          .map((el) => SizeModel.fromJson(Map<String, dynamic>.from(el)))
+          .where((s) => s.visible)
+          .toList();
+
+      return Right(sizes);
+    } on DioException catch (e) {
+      return Left(e.toString());
+    }
+  }
+
   Future<Either<String, List<ItemConditionModel>>> getAllConditions() async {
     try {
       final response = await _dio.get(
@@ -240,9 +264,11 @@ class InventoryRepository {
     int? platformId,
     int? qty,
     String? size,
+    int? sizeId,
   }) async {
     try {
       final body = {
+        if (sizeId != null) 'sizeId': sizeId,
         if (categoryId != null) 'categoryId': categoryId,
         if (brand != null) 'brand': brand,
         if (itemConditionId != null) 'itemConditionId': itemConditionId,
@@ -323,6 +349,7 @@ class InventoryRepository {
           'invPrice': invPrice,
           'Qty': qty,
           if (size != null) 'Size': size,
+          if (sizeId != null) 'sizeId': sizeId,
         },
       );
 

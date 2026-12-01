@@ -13,7 +13,7 @@ class NewItemDetailsResult {
   final double? itemPrice;
   final double? warehousePrice;
   final int? qty; // <-- جديد
-  final String? size; // يظهر فقط لو مفعّل من الإعدادات
+  final SizeModel? size; // يظهر فقط لو مفعّل من الإعدادات
 
   NewItemDetailsResult({
     required this.category,
@@ -35,6 +35,7 @@ void showAddItemDetailsDialog({
   required List<CategoryModel> categories,
   required List<ItemConditionModel> conditions,
   required List<PlatformModel> platforms,
+  List<SizeModel> sizes = const [],
   NewItemDetailsResult? initialValue,
   required void Function(NewItemDetailsResult result) onSave,
 }) {
@@ -43,6 +44,7 @@ void showAddItemDetailsDialog({
       categories: categories,
       conditions: conditions,
       platforms: platforms,
+      sizes: sizes,
       initialValue: initialValue,
       onSave: onSave,
     ),
@@ -54,6 +56,7 @@ class _AddItemDetailsDialog extends StatefulWidget {
   final List<CategoryModel> categories;
   final List<PlatformModel> platforms;
   final List<ItemConditionModel> conditions;
+  final List<SizeModel> sizes;
   final NewItemDetailsResult? initialValue;
   final void Function(NewItemDetailsResult result) onSave;
 
@@ -61,6 +64,7 @@ class _AddItemDetailsDialog extends StatefulWidget {
     required this.categories,
     required this.platforms,
     required this.conditions,
+    required this.sizes,
     required this.initialValue,
     required this.onSave,
   });
@@ -77,7 +81,6 @@ class _AddItemDetailsDialogState extends State<_AddItemDetailsDialog> {
   late TextEditingController _itemPriceController;
   late TextEditingController _warehousePriceController;
   late TextEditingController _qtyController; // <-- جديد
-  late TextEditingController _sizeController;
 
   // إظهار الحقول حسب الإعدادات
   final bool _showSize = SettingsController.isSizeEnabled;
@@ -86,6 +89,16 @@ class _AddItemDetailsDialogState extends State<_AddItemDetailsDialog> {
   CategoryModel? _selectedCategory;
   ItemConditionModel? _selectedCondition;
   PlatformModel? _selectedPlatform;
+  SizeModel? _selectedSize;
+
+  // المقاسات المتاحة حسب الفئة المختارة (المقاس بدون فئة يظهر دايمًا)
+  List<SizeModel> get _availableSizes {
+    final catId = _selectedCategory?.categoryId;
+    if (catId == null) return widget.sizes;
+    return widget.sizes
+        .where((s) => s.categoryId == null || s.categoryId == catId)
+        .toList();
+  }
 
   @override
   void initState() {
@@ -106,11 +119,18 @@ class _AddItemDetailsDialogState extends State<_AddItemDetailsDialog> {
     _qtyController = TextEditingController(
       text: initial?.qty?.toString() ?? "1",
     ); // <-- جديد
-    _sizeController = TextEditingController(text: initial?.size ?? "");
 
     _selectedCategory = initial?.category;
     _selectedCondition = initial?.condition;
     _selectedPlatform = initial?.platform;
+
+    // نطابقه مع نسخة من القائمة الحالية عشان الـ Dropdown يلاقيه
+    final initialSizeId = initial?.size?.sizeId;
+    if (initialSizeId != null) {
+      _selectedSize = widget.sizes.firstWhereOrNull(
+        (s) => s.sizeId == initialSizeId,
+      );
+    }
   }
 
   @override
@@ -120,7 +140,6 @@ class _AddItemDetailsDialogState extends State<_AddItemDetailsDialog> {
     _itemPriceController.dispose();
     _warehousePriceController.dispose();
     _qtyController.dispose(); // <-- جديد
-    _sizeController.dispose();
     super.dispose();
   }
 
@@ -134,9 +153,7 @@ class _AddItemDetailsDialogState extends State<_AddItemDetailsDialog> {
       itemPrice: double.tryParse(_itemPriceController.text.trim()),
       warehousePrice: double.tryParse(_warehousePriceController.text.trim()),
       qty: int.tryParse(_qtyController.text.trim()),
-      size: _showSize && _sizeController.text.trim().isNotEmpty
-          ? _sizeController.text.trim()
-          : null,
+      size: _showSize ? _selectedSize : null,
     );
 
     print('========== New Item Details ==========');
@@ -148,7 +165,7 @@ class _AddItemDetailsDialogState extends State<_AddItemDetailsDialog> {
     print('Item Price: ${result.itemPrice}');
     print('Warehouse Price: ${result.warehousePrice}');
     print('Qty: ${result.qty}');
-    print('Size: ${result.size}');
+    print('Size: ${result.size?.description} (id: ${result.size?.sizeId})');
     print('=======================================');
 
     widget.onSave(result);
@@ -223,7 +240,16 @@ class _AddItemDetailsDialogState extends State<_AddItemDetailsDialog> {
                           onChanged: widget.categories.isEmpty
                               ? null
                               : (value) {
-                                  setState(() => _selectedCategory = value);
+                                  setState(() {
+                                    _selectedCategory = value;
+                                    // لو المقاس المختار مش تابع للفئة الجديدة نفضّيه
+                                    if (_selectedSize != null &&
+                                        !_availableSizes.contains(
+                                          _selectedSize,
+                                        )) {
+                                      _selectedSize = null;
+                                    }
+                                  });
                                 },
                           hint: widget.categories.isEmpty
                               ? const Text(
@@ -308,12 +334,41 @@ class _AddItemDetailsDialogState extends State<_AddItemDetailsDialog> {
                         /// -------- Size (حسب الإعدادات) --------
                         if (_showSize) ...[
                           _fieldLabel("المقاس (Size)"),
-                          TextFormField(
-                            controller: _sizeController,
+                          DropdownButtonFormField<SizeModel>(
+                            // المفتاح يعيد بناء الحقل لما تتغير الفئة/القيمة
+                            key: ValueKey(
+                              '${_selectedCategory?.categoryId}_${_selectedSize?.sizeId}',
+                            ),
+                            initialValue: _selectedSize,
+                            isExpanded: true,
                             decoration: _inputDecoration(
-                              hint: "اكتب المقاس",
+                              hint: "اختر المقاس",
                               icon: Icons.straighten_rounded,
                             ),
+                            items: _availableSizes
+                                .map(
+                                  (s) => DropdownMenuItem(
+                                    value: s,
+                                    child: Text(s.description ?? "-"),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: _availableSizes.isEmpty
+                                ? null
+                                : (value) {
+                                    setState(() => _selectedSize = value);
+                                  },
+                            hint: widget.sizes.isEmpty
+                                ? const Text(
+                                    "سيتم تحميل المقاسات من الـ API",
+                                    style: TextStyle(fontSize: 12),
+                                  )
+                                : _availableSizes.isEmpty
+                                ? const Text(
+                                    "لا توجد مقاسات لهذه الفئة",
+                                    style: TextStyle(fontSize: 12),
+                                  )
+                                : null,
                           ),
                           const SizedBox(height: 16),
                         ],

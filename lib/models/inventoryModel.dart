@@ -208,6 +208,19 @@ class PlatformModel {
   }
 }
 
+class BusinessCategoryModel {
+  final CategoryModel? category;
+
+  BusinessCategoryModel({this.category});
+
+  factory BusinessCategoryModel.fromJson(Map<String, dynamic> json) {
+    return BusinessCategoryModel(
+      category: json['category'] == null ? null : CategoryModel.fromJson(json['category']),
+    );
+  }
+}
+
+
 class CategoryModel {
   final int? categoryId;
   final String? name;
@@ -220,6 +233,30 @@ class CategoryModel {
       categoryId: json['category_id'],
       name: json['name'],
       ebayCategoryId: json['ebayCategoryId'],
+    );
+  }
+}
+
+/// المقاسات من السيرفر — GET /api/Size
+class SizeModel {
+  final int? sizeId;
+  final String? description;
+  final int? categoryId;
+  final bool visible;
+
+  SizeModel({
+    this.sizeId,
+    this.description,
+    this.categoryId,
+    this.visible = true,
+  });
+
+  factory SizeModel.fromJson(Map<String, dynamic> json) {
+    return SizeModel(
+      sizeId: json['size_id'] ?? json['sizeId'],
+      description: json['description'],
+      categoryId: json['category_id'] ?? json['categoryId'],
+      visible: json['visible'] ?? true,
     );
   }
 }
