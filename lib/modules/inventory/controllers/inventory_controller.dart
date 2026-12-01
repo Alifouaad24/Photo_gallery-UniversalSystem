@@ -909,6 +909,49 @@ class InventoryController extends GetxController {
     }
   }
 
+  /// تعديل الـ SKU / UPC عن طريق PUT /Item/updateUpcSku
+  Future<bool> updateUpcSku({
+    required int itemId,
+    String? sku,
+    String? upc,
+  }) async {
+    isSaveUpc = true;
+    update();
+    try {
+      final result = await inventoryRepo.updateUpcSku(
+        itemId: itemId,
+        sku: sku,
+        upc: upc,
+      );
+      return result.fold(
+        (failure) {
+          Get.snackbar(
+            "فشل",
+            "تعذر حفظ التعديل",
+            backgroundColor: Colors.red,
+            colorText: Colors.white,
+            snackPosition: SnackPosition.BOTTOM,
+          );
+          return false;
+        },
+        (success) {
+          Get.snackbar(
+            "تم",
+            "تم حفظ التعديل بنجاح",
+            backgroundColor: Colors.green,
+            colorText: Colors.white,
+            snackPosition: SnackPosition.BOTTOM,
+          );
+          getInventory(busId!);
+          return true;
+        },
+      );
+    } finally {
+      isSaveUpc = false;
+      update();
+    }
+  }
+
   Future<bool> deleteItem(int itemId) async {
     isSaveUpc = true;
     update();

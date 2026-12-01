@@ -411,6 +411,25 @@ class InventoryRepository {
     }
   }
 
+  /// PUT /Item/updateUpcSku — الـ API بيكتب الـ SKU والـ UPC مع بعض،
+  /// فلازم نبعت القيمتين (القيمة اللي ما تغيرت نبعتها زي ما هي).
+  Future<Either<String, dynamic>> updateUpcSku({
+    required int itemId,
+    String? sku,
+    String? upc,
+  }) async {
+    try {
+      final response = await _dio.put(
+        '/Item/updateUpcSku',
+        data: {'itemId': itemId, 'sku': sku, 'upc': upc},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      return Right(response.data);
+    } catch (e) {
+      return Left(e.toString());
+    }
+  }
+
   Future<Either<String, Map<String, dynamic>>> deleteItem({
     int? itemId,
     String? upc, // <-- جديد

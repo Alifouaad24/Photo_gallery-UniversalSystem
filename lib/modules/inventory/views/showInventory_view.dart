@@ -532,13 +532,7 @@ class _SimpleInventoryCard extends StatelessWidget {
                       : Icons.qr_code_rounded,
                   label: isSku ? "SKU" : "UPC",
                   done: isSku ? hasSku : hasUpc,
-                  onTap: () => _showCodeDialog(
-                    context,
-                    isSku ? "Product SKU" : "Product UPC",
-                    isSku
-                        ? (item.sku ?? item.item?.sku ?? "")
-                        : (item.upc ?? item.item?.upc ?? ""),
-                  ),
+                  onTap: () => _showCodeDialog(isSku: isSku),
                 ),
                 const SizedBox(width: 8),
                 _StatusIcon(
@@ -608,22 +602,195 @@ class _SimpleInventoryCard extends StatelessWidget {
     );
   }
 
-  void _showCodeDialog(BuildContext context, String title, String value) {
+  void _showCodeDialog({required bool isSku}) {
+    final currentSku = item.sku ?? item.item?.sku ?? "";
+    final currentUpc = item.upc ?? item.item?.upc ?? "";
+    final itemId = item.item?.itemId;
+
     Get.dialog(
-      AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: Text(title),
-        content: SelectableText(
-          value.isEmpty ? "لا توجد قيمة" : value,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 1,
-          ),
-        ),
-        actions: [TextButton(onPressed: Get.back, child: const Text("إغلاق"))],
+      _CodeDialog(
+        title: isSku ? "Product SKU" : "Product UPC",
+        label: isSku ? "SKU" : "UPC",
+        initialValue: isSku ? currentSku : currentUpc,
+        isNumeric: !isSku,
+        // بدون itemId ما نقدر نعدل → نخفي القلم
+        onSave: itemId == null
+            ? null
+            : (newValue) => Get.find<InventoryController>().updateUpcSku(
+                itemId: itemId,
+                // الـ API بيكتب القيمتين → نبعت الثانية زي ما هي
+                sku: isSku ? newValue : currentSku,
+                upc: isSku ? currentUpc : newValue,
+              ),
       ),
+    );
+  }
+}
+
+/// -------- ديالوج عرض الكود (SKU/UPC) + قلم للتعديل --------
+class _CodeDialog extends StatefulWidget {
+  final String title;
+  final String label;
+  final String initialValue;
+  final bool isNumeric;
+  final Future<bool> Function(String value)? onSave;
+
+  const _CodeDialog({
+    required this.title,
+    required this.label,
+    required this.initialValue,
+    required this.isNumeric,
+    required this.onSave,
+  });
+
+  @override
+  State<_CodeDialog> createState() => _CodeDialogState();
+}
+
+class _CodeDialogState extends State<_CodeDialog> {
+  late final TextEditingController _controller;
+  late String _value;
+  bool _isEditing = false;
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _value = widget.initialValue;
+    _controller = TextEditingController(text: _value);
+    _controller.addListener(() {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _startEdit() {
+    _controller.text = _value;
+    setState(() => _isEditing = true);
+  }
+
+  void _cancelEdit() {
+    _controller.text = _value;
+    setState(() => _isEditing = false);
+  }
+
+  Future<void> _scan() async {
+    final code = await Get.to<String>(() => const BarcodeScannerView());
+    if (code != null && code.isNotEmpty) _controller.text = code;
+  }
+
+  Future<void> _save() async {
+    final newValue = _controller.text.trim();
+    if (newValue.isEmpty || _isSaving || widget.onSave == null) return;
+    if (newValue == _value) {
+      setState(() => _isEditing = false);
+      return;
+    }
+
+    setState(() => _isSaving = true);
+    final ok = await widget.onSave!(newValue);
+    if (!mounted) return;
+    setState(() {
+      _isSaving = false;
+      if (ok) {
+        _value = newValue;
+        _isEditing = false;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canEdit = widget.onSave != null;
+    final isEmptyInput = _controller.text.trim().isEmpty;
+
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      title: Row(
+        children: [
+          Expanded(child: Text(widget.title)),
+          if (canEdit && !_isEditing)
+            IconButton(
+              tooltip: "Edit ${widget.label}",
+              onPressed: _startEdit,
+              icon: const Icon(Icons.edit_rounded, color: _Palette.primary),
+            ),
+        ],
+      ),
+      content: _isEditing
+          ? TextField(
+              controller: _controller,
+              enabled: !_isSaving,
+              autofocus: true,
+              keyboardType: widget.isNumeric
+                  ? TextInputType.number
+                  : TextInputType.text,
+              onSubmitted: (_) => _save(),
+              decoration: InputDecoration(
+                hintText: "اكتب أو امسح الـ ${widget.label}",
+                suffixIcon: IconButton(
+                  onPressed: _isSaving ? null : _scan,
+                  icon: const Icon(
+                    Icons.qr_code_scanner_rounded,
+                    color: _Palette.primary,
+                  ),
+                ),
+                filled: true,
+                fillColor: _Palette.bg,
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(
+                    color: isEmptyInput ? _Palette.danger : _Palette.border,
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(
+                    color: _Palette.primary,
+                    width: 1.4,
+                  ),
+                ),
+              ),
+            )
+          : SelectableText(
+              _value.isEmpty ? "لا توجد قيمة" : _value,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 1,
+              ),
+            ),
+      actions: _isEditing
+          ? [
+              TextButton(
+                onPressed: _isSaving ? null : _cancelEdit,
+                child: const Text("إلغاء"),
+              ),
+              ElevatedButton(
+                onPressed: (_isSaving || isEmptyInput) ? null : _save,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _Palette.primary,
+                  foregroundColor: Colors.white,
+                ),
+                child: _isSaving
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : const Text("حفظ"),
+              ),
+            ]
+          : [TextButton(onPressed: Get.back, child: const Text("إغلاق"))],
     );
   }
 }
