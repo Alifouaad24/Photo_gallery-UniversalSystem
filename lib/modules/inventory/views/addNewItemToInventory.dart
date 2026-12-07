@@ -1490,6 +1490,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:photo_gallery/app/Routes/app_routes.dart';
@@ -1600,8 +1601,16 @@ class _AddnewitemtoinventoryState extends State<Addnewitemtoinventory> {
 
   bool get _hasBarcode => _barcode.isNotEmpty;
 
+  /// بيقفل الكيبورد ويشيل الفوكس من الحقل، عشان لما نرجع من أي شاشة تانية
+  /// (كاميرا/سكانر/معرض) Flutter ما يرجعش الفوكس للحقل ويفتح الكيبورد تاني.
+  void _hideKeyboard() {
+    FocusManager.instance.primaryFocus?.unfocus();
+  }
+
   Future<void> _openBarcodeScanner() async {
+    _hideKeyboard();
     final result = await Get.to<String>(() => const BarcodeScannerScreen());
+    _hideKeyboard();
     if (result == null || result.isEmpty) return;
 
     _applyBarcode(result);
@@ -1612,7 +1621,9 @@ class _AddnewitemtoinventoryState extends State<Addnewitemtoinventory> {
   /// [جديد SKU] بيفتح شاشة قراءة النص، والنتيجة بتتحط في نفس الحقل
   /// وبتتخزن في ItemSKU (عن طريق _applyBarcode).
   Future<void> _openTextScanner() async {
+    _hideKeyboard();
     final result = await Get.to<String>(() => const TextScannerScreen());
+    _hideKeyboard();
     if (result == null || result.trim().isEmpty) return;
 
     _applyBarcode(result);
@@ -1870,6 +1881,7 @@ class _AddnewitemtoinventoryState extends State<Addnewitemtoinventory> {
   /// اللي عندنا هنا)، فمش محتاجين نجيب أي كنترولر تاني.
   void _openItemDetailsDialog() {
     if (!_isChecked) return; // لازم check الأول
+    _hideKeyboard();
     showAddItemDetailsDialog(
       categories: cameraController.categories,
       platforms: cameraController.platforms,
@@ -1897,7 +1909,9 @@ class _AddnewitemtoinventoryState extends State<Addnewitemtoinventory> {
     }
     cameraController.update();
 
+    _hideKeyboard();
     await Get.toNamed(Routes.invCamera);
+    _hideKeyboard();
 
     // تصحيح/تعديل مطلوب: قبل كده كنا بنروح مباشرة لشاشة الـ gallery بعد
     // الرجوع من الكاميرا. دلوقتي المفروض نفضل في نفس الشاشة ونشوف هل
@@ -1926,7 +1940,12 @@ class _AddnewitemtoinventoryState extends State<Addnewitemtoinventory> {
         'Item added successfuly...!',
         backgroundColor: Colors.green,
       );
-      Get.offAllNamed(Routes.showInventory);
+      // بنشيل كل الشاشات لحد الـ Home بس (مش offAll) ونفتح المخزون فوقها،
+      // عشان زرار الرجوع يظهر ويرجع للـ Home زي لما بندخل من الـ Home مباشرة.
+      Get.offNamedUntil(
+        Routes.showInventory,
+        (route) => route.settings.name == Routes.home || route.isFirst,
+      );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -1962,7 +1981,9 @@ class _AddnewitemtoinventoryState extends State<Addnewitemtoinventory> {
     cameraController.ItemUpc = '';
     cameraController.update();
 
+    _hideKeyboard();
     await Get.toNamed(Routes.invCamera);
+    _hideKeyboard();
 
     if (mounted) {
       setState(() => _hasCapturedImages = cameraController.images.isNotEmpty);
@@ -1986,7 +2007,9 @@ class _AddnewitemtoinventoryState extends State<Addnewitemtoinventory> {
       await _ensureFolder();
       if (cameraController.currentFolderId == null) return;
 
+      _hideKeyboard();
       final picked = await _picker.pickMultiImage(imageQuality: 85);
+      _hideKeyboard();
       for (final file in picked.take(remaining)) {
         await cameraController.addCapturedImage(file.path);
       }
@@ -2023,9 +2046,15 @@ class _AddnewitemtoinventoryState extends State<Addnewitemtoinventory> {
             style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: -0.2),
           ),
         ),
-        body: SafeArea(
+        // الضغط في أي مكان فاضي في الصفحة بيقفل الكيبورد (UPC أو SKU)
+        body: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: _hideKeyboard,
+          child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
+              // السحب/الاسكرول كمان بيقفل الكيبورد
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 28),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -2098,6 +2127,7 @@ class _AddnewitemtoinventoryState extends State<Addnewitemtoinventory> {
                 ],
               ),
             ),
+          ),
           ),
         ),
       ),
@@ -2220,27 +2250,10 @@ class _AddnewitemtoinventoryState extends State<Addnewitemtoinventory> {
 
       const SizedBox(height: 5),
 
-      /// -------- الخطوة 2: بيانات المنتج (نُقلت من شاشة الكاميرا) --------
       if (showSteps)
+        /// -------- الخطوة 2: تصوير المنتج --------
         _StepCard(
           stepNumber: 2,
-          title: "بيانات المنتج",
-          subtitle: cameraController.newItemDetails != null
-              ? "تم تعبئة البيانات، اضغط للتعديل"
-              : "الفئة، الحالة، المنصة وتفاصيل تانية (اختياري)",
-          icon: Icons.inventory_2_outlined,
-          onTap: _openItemDetailsDialog,
-          isDone: cameraController.newItemDetails != null,
-        ),
-      if (showSteps) const SizedBox(height: 12),
-      if (showSteps)
-        /// -------- خط واصل --------
-        _StepConnector(active: cameraController.newItemDetails != null),
-      if (showSteps) const SizedBox(height: 5),
-      if (showSteps)
-        /// -------- الخطوة 3: تصوير المنتج --------
-        _StepCard(
-          stepNumber: 3,
           title: "صوّر المنتج",
           subtitle: _hasCapturedImages
               ? "${cameraController.images.length} صورة جاهزة — اضغط لإضافة المزيد"
@@ -2264,6 +2277,24 @@ class _AddnewitemtoinventoryState extends State<Addnewitemtoinventory> {
             onRemove: _removePhoto,
           ),
         ],
+      if (showSteps) const SizedBox(height: 12),
+      if (showSteps)
+        /// -------- خط واصل --------
+        _StepConnector(active: _hasCapturedImages),
+      if (showSteps) const SizedBox(height: 5),
+
+      /// -------- الخطوة 3: بيانات المنتج --------
+      if (showSteps)
+        _StepCard(
+          stepNumber: 3,
+          title: "بيانات المنتج",
+          subtitle: cameraController.newItemDetails != null
+              ? "تم تعبئة البيانات، اضغط للتعديل"
+              : "الفئة، الحالة، المنصة وتفاصيل تانية (اختياري)",
+          icon: Icons.inventory_2_outlined,
+          onTap: _openItemDetailsDialog,
+          isDone: cameraController.newItemDetails != null,
+        ),
       if (showSteps)
         /// -------- زرار حفظ المنتج: بيظهر بس بعد ما يتلقط صورة واحدة على الأقل --------
         if (_hasCapturedImages) ...[
@@ -2526,7 +2557,16 @@ class _BarcodeInputCard extends StatelessWidget {
                     if (isDone && !isSearching) onSearchTap();
                   },
                   textAlign: TextAlign.center,
-                  keyboardType: TextInputType.text,
+                  // UPC = أرقام بس، SKU = نص عادي
+                  keyboardType: isSku
+                      ? TextInputType.text
+                      : TextInputType.number,
+                  inputFormatters: isSku
+                      ? null
+                      : [FilteringTextInputFormatter.digitsOnly],
+                  // الضغط برا الحقل بيقفل الكيبورد
+                  onTapOutside: (_) =>
+                      FocusManager.instance.primaryFocus?.unfocus(),
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
