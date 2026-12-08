@@ -647,7 +647,7 @@ class InventoryController extends GetxController {
       basePrice: details?.itemPrice ?? 0,
       itemConditionId: details?.condition?.itemConditionId,
       invPrice: details?.warehousePrice?.toString(),
-      qty: details?.qty,
+      qty: details?.qty ?? 1,
       size: details?.size?.description,
       sizeId: details?.size?.sizeId,
     );
