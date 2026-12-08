@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:photo_gallery/app/utils/barcode_utils.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 class BarcodeScannerView extends StatefulWidget {
@@ -24,7 +25,7 @@ class _BarcodeScannerViewState extends State<BarcodeScannerView> {
 
           if (scanned) return;
 
-          final barcode = capture.barcodes.first.rawValue;
+          final barcode = normalizeBarcode(capture.barcodes.first);
 
           if (barcode != null) {
             scanned = true;

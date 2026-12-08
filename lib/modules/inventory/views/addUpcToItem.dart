@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:photo_gallery/app/utils/barcode_utils.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 /// -------- Design tokens (نفس ألوان الشاشة التانية عشان التناسق) --------
@@ -37,7 +38,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
     final barcodes = capture.barcodes;
     if (barcodes.isEmpty) return;
 
-    final value = barcodes.first.rawValue;
+    final value = normalizeBarcode(barcodes.first);
     if (value == null || value.isEmpty) return;
 
     setState(() => _lastCode = value);
