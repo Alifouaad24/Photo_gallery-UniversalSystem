@@ -332,6 +332,7 @@ class InventoryRepository {
     String? invPrice,
     int? qty,
     String? size,
+    String? brand,
   }) async {
     try {
       final response = await _dio.put(
@@ -350,6 +351,7 @@ class InventoryRepository {
           'qty': qty,
           if (size != null) 'size': size,
           if (sizeId != null) 'sizeId': sizeId,
+          if (brand != null) 'brand': brand,
         },
       );
 

@@ -650,6 +650,7 @@ class InventoryController extends GetxController {
       qty: details?.qty ?? 1,
       size: details?.size?.description,
       sizeId: details?.size?.sizeId,
+      brand: details?.brand,
     );
 
     return result.fold(

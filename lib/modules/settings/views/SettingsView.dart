@@ -25,11 +25,11 @@ class SettingsView extends StatelessWidget {
               children: [
                 _SettingRow(
                   title: 'نوع مفتاح المنتج',
-                  description: 'اختر كيف يتم تعريف المنتجات في النظام',
+                  description:
+                      'يتحدد تلقائيًا حسب البزنس: Duty → UPC، غير ذلك → SKU',
                   child: _SegmentedChoice(
                     options: const ['upc', 'sku'],
                     selected: c.productKey,
-                    onSelected: c.setProductKey,
                   ),
                 ),
               ],
@@ -63,7 +63,9 @@ class SettingsView extends StatelessWidget {
               icon: Icons.fingerprint_rounded,
               iconColor: Colors.redAccent,
               title: 'حقول الـ BIO الإجبارية',
-              subtitle: 'الحقول المفعّلة إذا كانت فارغة يظهر زر BIO باللون الأحمر',
+              subtitle:
+                  'إعدادات وضع ${c.productKey.toUpperCase()} — '
+                  'الحقول المفعّلة تظهر في نافذة بيانات المنتج، وإذا كانت فارغة يظهر زر BIO باللون الأحمر',
               children: [
                 for (final (i, f) in const [
                   (BioRequirements.sizeKey, 'Size', 'المقاس'),
@@ -279,12 +281,13 @@ class _SegmentedChoice extends StatelessWidget {
   const _SegmentedChoice({
     required this.options,
     required this.selected,
-    required this.onSelected,
+    this.onSelected,
   });
 
   final List<String> options;
   final String selected;
-  final ValueChanged<String> onSelected;
+  // null = عرض فقط (الاختيار تلقائي)
+  final ValueChanged<String>? onSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -299,7 +302,7 @@ class _SegmentedChoice extends StatelessWidget {
           final isSelected = opt == selected;
           return Expanded(
             child: GestureDetector(
-              onTap: () => onSelected(opt),
+              onTap: onSelected == null ? null : () => onSelected!(opt),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
                 padding: const EdgeInsets.symmetric(vertical: 12),

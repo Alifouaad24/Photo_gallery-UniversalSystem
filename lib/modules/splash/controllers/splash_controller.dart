@@ -6,6 +6,7 @@ import 'package:photo_gallery/app/routes/app_routes.dart';
 import 'package:photo_gallery/app/services/StorageService.dart';
 import 'package:photo_gallery/data/repository/auth_repository.dart';
 import 'package:photo_gallery/models/splashResponseModel.dart';
+import 'package:photo_gallery/modules/settings/controllers/setting_controller.dart';
 
 class SplashController extends GetxController {
   AuthRepository authRepository = AuthRepository();
@@ -25,17 +26,8 @@ class SplashController extends GetxController {
     selectedBusinessId = business.businessId;
     storageService.writeInt('business_id', business.businessId);
     storageService.writeString('business_Name', business.businessName);
-    if (business.businessName == 'Duty') {
-      storageService.writeString('product_key', 'upc');
-    } else if (business.businessName == 'FHD') {
-      storageService.writeString('product_key', 'sku');
-    }
-     else if (business.businessName == 'SHEIN IRAQ') {
-      storageService.writeString('product_key', 'sku');
-    }
-     else {
-      storageService.writeString('product_key', '');
-    }
+    // Duty → UPC، غير كده SKU (وحقول الـ BIO تتبدل تلقائيًا)
+    SettingsController.applyBusiness(business.businessName);
     update();
   }
 
@@ -118,6 +110,11 @@ class SplashController extends GetxController {
 
         selectedBusinessId = firstBusiness.businessId;
       }
+
+      // تحديد UPC/SKU تلقائيًا حسب البزنس المحفوظ (يصلّح أي قيمة قديمة)
+      SettingsController.applyBusiness(
+        storageService.readString('business_Name'),
+      );
 
       update();
       return true;

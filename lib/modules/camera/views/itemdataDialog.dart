@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:photo_gallery/app/services/StorageService.dart';
 import 'package:photo_gallery/models/inventoryModel.dart';
 import 'package:photo_gallery/modules/settings/controllers/setting_controller.dart';
 
@@ -14,6 +15,7 @@ class NewItemDetailsResult {
   final double? warehousePrice;
   final int? qty; // <-- جديد
   final SizeModel? size; // يظهر فقط لو مفعّل من الإعدادات
+  final String? brand; // يظهر فقط لو مفعّل بحقول الـ BIO
 
   NewItemDetailsResult({
     required this.category,
@@ -25,6 +27,7 @@ class NewItemDetailsResult {
     required this.warehousePrice,
     required this.qty, // <-- جديد
     this.size,
+    this.brand,
   });
 }
 
@@ -81,10 +84,21 @@ class _AddItemDetailsDialogState extends State<_AddItemDetailsDialog> {
   late TextEditingController _itemPriceController;
   late TextEditingController _warehousePriceController;
   late TextEditingController _qtyController; // <-- جديد
+  late TextEditingController _brandController;
 
-  // إظهار الحقول حسب الإعدادات
-  final bool _showSize = SettingsController.isSizeEnabled;
-  final bool _showCondition = SettingsController.isConditionEnabled;
+  // حقول الـ BIO الإجبارية حسب وضع المنتج (UPC / SKU)
+  final bool _isSku =
+      (Get.find<StorageLocalService>().readString('product_key') ?? '')
+          .trim()
+          .toLowerCase() ==
+      'sku';
+  late final BioRequirements _req = BioRequirements.current(isSku: _isSku);
+
+  // إظهار الحقول حسب الإعدادات — والحقل المفعّل بالـ BIO يظهر دايمًا
+  late final bool _showSize = SettingsController.isSizeEnabled || _req.size;
+  late final bool _showCondition =
+      SettingsController.isConditionEnabled || _req.itemCondition;
+  late final bool _showBrand = _req.brand;
 
   CategoryModel? _selectedCategory;
   ItemConditionModel? _selectedCondition;
@@ -119,6 +133,7 @@ class _AddItemDetailsDialogState extends State<_AddItemDetailsDialog> {
     _qtyController = TextEditingController(
       text: initial?.qty?.toString() ?? "1",
     ); // <-- جديد
+    _brandController = TextEditingController(text: initial?.brand ?? "");
 
     _selectedCategory = initial?.category;
     _selectedCondition = initial?.condition;
@@ -140,6 +155,7 @@ class _AddItemDetailsDialogState extends State<_AddItemDetailsDialog> {
     _itemPriceController.dispose();
     _warehousePriceController.dispose();
     _qtyController.dispose(); // <-- جديد
+    _brandController.dispose();
     super.dispose();
   }
 
@@ -148,6 +164,9 @@ class _AddItemDetailsDialogState extends State<_AddItemDetailsDialog> {
       category: _selectedCategory,
       platform: _selectedPlatform,
       condition: _showCondition ? _selectedCondition : null,
+      brand: _showBrand && _brandController.text.trim().isNotEmpty
+          ? _brandController.text.trim()
+          : null,
       description: _descriptionController.text.trim(),
       details: _detailsController.text.trim(),
       itemPrice: double.tryParse(_itemPriceController.text.trim()),
@@ -166,6 +185,7 @@ class _AddItemDetailsDialogState extends State<_AddItemDetailsDialog> {
     print('Warehouse Price: ${result.warehousePrice}');
     print('Qty: ${result.qty}');
     print('Size: ${result.size?.description} (id: ${result.size?.sizeId})');
+    print('Brand: ${result.brand}');
     print('=======================================');
 
     widget.onSave(result);
@@ -369,6 +389,19 @@ class _AddItemDetailsDialogState extends State<_AddItemDetailsDialog> {
                                     style: TextStyle(fontSize: 12),
                                   )
                                 : null,
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+
+                        /// -------- Brand (حسب حقول الـ BIO) --------
+                        if (_showBrand) ...[
+                          _fieldLabel("الماركة (Brand)"),
+                          TextFormField(
+                            controller: _brandController,
+                            decoration: _inputDecoration(
+                              hint: "اكتب الماركة",
+                              icon: Icons.branding_watermark,
+                            ),
                           ),
                           const SizedBox(height: 16),
                         ],

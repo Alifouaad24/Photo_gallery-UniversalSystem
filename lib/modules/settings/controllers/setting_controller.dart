@@ -24,23 +24,35 @@ class BioRequirements {
   static const categoryKey = 'bio_required_category';
   static const conditionKey = 'bio_required_condition';
 
-  /// القيم الافتراضية تحافظ على السلوك القديم:
-  /// Category كانت إجبارية دايمًا، و Platform كانت إجبارية بوضع SKU بس.
+  /// القيم الافتراضية حسب نوع مفتاح المنتج:
+  /// UPC → Brand + Platform + Condition مفعّلة.
+  /// SKU → Size مفعّل.
+  /// Category تبقى إجبارية دايمًا (نفس السلوك القديم).
   static bool defaultFor(String key, {required bool isSku}) {
     switch (key) {
       case categoryKey:
         return true;
-      case platformKey:
+      case sizeKey:
         return isSku;
+      case brandKey:
+      case platformKey:
+      case conditionKey:
+        return !isSku;
       default:
         return false;
     }
   }
 
+  /// مفتاح التخزين الفعلي: كل وضع (UPC / SKU) له إعداداته الخاصة
+  static String storageKey(String key, {required bool isSku}) =>
+      '${key}_${isSku ? 'sku' : 'upc'}';
+
   /// قراءة الإعدادات الحالية من التخزين
   static BioRequirements current({required bool isSku}) {
     final s = Get.find<StorageLocalService>();
-    bool read(String key) => s.readBool(key) ?? defaultFor(key, isSku: isSku);
+    bool read(String key) =>
+        s.readBool(storageKey(key, isSku: isSku)) ??
+        defaultFor(key, isSku: isSku);
     return BioRequirements(
       size: read(sizeKey),
       brand: read(brandKey),
@@ -66,6 +78,21 @@ class SettingsController extends GetxController {
   static bool get isConditionEnabled =>
       Get.find<StorageLocalService>().readBool(showConditionKey) ?? true;
 
+  /// نوع مفتاح المنتج يتحدد تلقائيًا من اسم البزنس:
+  /// Duty → UPC، أي بزنس ثاني → SKU
+  static String productKeyForBusiness(String? businessName) =>
+      (businessName ?? '').trim().toLowerCase() == 'duty' ? 'upc' : 'sku';
+
+  /// يحفظ نوع المفتاح حسب البزنس، ويحدّث شاشة الإعدادات لو مفتوحة
+  /// (حقول الـ BIO تتبدل تلقائيًا حسب الوضع الجديد).
+  static void applyBusiness(String? businessName) {
+    final key = productKeyForBusiness(businessName);
+    Get.find<StorageLocalService>().writeString('product_key', key);
+    if (Get.isRegistered<SettingsController>()) {
+      Get.find<SettingsController>().reload();
+    }
+  }
+
   // القيمة الحالية لمفتاح المنتج (upc أو sku)
   String productKey = '';
   bool showSize = false;
@@ -79,8 +106,15 @@ class SettingsController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    // قراءة القيمة المحفوظة عند فتح الشاشة
-    productKey = storageService.readString('product_key') ?? '';
+    reload();
+  }
+
+  /// قراءة القيم المحفوظة (نوع المفتاح + الحقول + حقول الـ BIO حسب الوضع)
+  void reload() {
+    productKey = productKeyForBusiness(
+      storageService.readString('business_Name'),
+    );
+    storageService.writeString('product_key', productKey);
     showSize = isSizeEnabled;
     showCondition = isConditionEnabled;
     _loadBioRequired();
@@ -101,23 +135,11 @@ class SettingsController extends GetxController {
   // تفعيل/إلغاء حقل إجباري بالـ BIO
   void setBioRequired(String key, bool value) {
     bioRequired[key] = value;
-    storageService.writeBool(key, value);
-    update();
-  }
-
-  // تغيير نوع مفتاح المنتج
-  void setProductKey(String value) {
-    productKey = value;
-    storageService.writeString('product_key', value);
-    // الافتراضي يعتمد على الوضع (UPC/SKU)، فنعيد القراءة للحقول اللي ما انحفظت
-    _loadBioRequired();
-    update();
-    Get.snackbar(
-      'تم الحفظ',
-      'نوع مفتاح المنتج: ${value.toUpperCase()}',
-      snackPosition: SnackPosition.BOTTOM,
-      duration: const Duration(seconds: 2),
+    storageService.writeBool(
+      BioRequirements.storageKey(key, isSku: _isSku),
+      value,
     );
+    update();
   }
 
   // إظهار/إخفاء حقل Size
