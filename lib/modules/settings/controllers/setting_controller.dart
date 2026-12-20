@@ -9,6 +9,8 @@ class BioRequirements {
   final bool platform;
   final bool category;
   final bool itemCondition;
+  final bool itemTitle;
+  final bool itemDescr;
 
   const BioRequirements({
     required this.size,
@@ -16,6 +18,8 @@ class BioRequirements {
     required this.platform,
     required this.category,
     required this.itemCondition,
+    required this.itemTitle,
+    required this.itemDescr,
   });
 
   static const sizeKey = 'bio_required_size';
@@ -23,11 +27,14 @@ class BioRequirements {
   static const platformKey = 'bio_required_platform';
   static const categoryKey = 'bio_required_category';
   static const conditionKey = 'bio_required_condition';
+  static const titleKey = 'bio_required_title';
+  static const descrKey = 'bio_required_descr';
 
   /// القيم الافتراضية حسب نوع مفتاح المنتج:
   /// UPC → Brand + Platform + Condition مفعّلة.
   /// SKU → Size مفعّل.
   /// Category تبقى إجبارية دايمًا (نفس السلوك القديم).
+  /// Title + Description مفعّلة بوضع UPC (نفس السلوك القديم).
   static bool defaultFor(String key, {required bool isSku}) {
     switch (key) {
       case categoryKey:
@@ -37,6 +44,8 @@ class BioRequirements {
       case brandKey:
       case platformKey:
       case conditionKey:
+      case titleKey:
+      case descrKey:
         return !isSku;
       default:
         return false;
@@ -59,6 +68,8 @@ class BioRequirements {
       platform: read(platformKey),
       category: read(categoryKey),
       itemCondition: read(conditionKey),
+      itemTitle: read(titleKey),
+      itemDescr: read(descrKey),
     );
   }
 }
@@ -129,6 +140,8 @@ class SettingsController extends GetxController {
       BioRequirements.platformKey: req.platform,
       BioRequirements.categoryKey: req.category,
       BioRequirements.conditionKey: req.itemCondition,
+      BioRequirements.titleKey: req.itemTitle,
+      BioRequirements.descrKey: req.itemDescr,
     };
   }
 

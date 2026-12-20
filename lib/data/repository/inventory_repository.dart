@@ -470,6 +470,23 @@ class InventoryRepository {
     }
   }
 
+  /// حذف صورة مرفوعة على السيرفر (ImageUploader → DELETE /{imageId})
+  /// بتمسحها من Cloudinary ومن الداتابيز.
+  Future<Either<String, bool>> deleteUploadedImage(int imageId) async {
+    try {
+      await _dio.delete(
+        '/ImageUploader/$imageId',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      return const Right(true);
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      return Left(data is String && data.isNotEmpty ? data : e.toString());
+    } catch (e) {
+      return Left(e.toString());
+    }
+  }
+
   Future<Either<String, bool>> deleteInventoryItem({
     required int inventoryId,
   }) async {

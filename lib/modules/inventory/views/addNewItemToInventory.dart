@@ -1653,6 +1653,11 @@ class _AddnewitemtoinventoryState extends State<Addnewitemtoinventory> {
       _barcode = trimmed;
     });
 
+    // صور المنتج القديم مبقتش تخص القيمة الجديدة
+    if (cameraController.existingImages.isNotEmpty && !_isChecked) {
+      cameraController.clearExistingImages();
+    }
+
     // بنحدث النص في الحقل بس من غير ما نعمل loop لا نهائي مع onChanged
     if (_barcodeController.text != trimmed) {
       _barcodeController.value = TextEditingValue(
@@ -1965,6 +1970,36 @@ class _AddnewitemtoinventoryState extends State<Addnewitemtoinventory> {
     });
   }
 
+  bool get _hasExistingImages => cameraController.existingImages.isNotEmpty;
+
+  /// حذف صورة موجودة مسبقًا على السيرفر — بعد تأكيد لأن الحذف نهائي.
+  Future<void> _removeExistingPhoto(int imageId) async {
+    _hideKeyboard();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text("حذف الصورة"),
+        content: const Text(
+          "الصورة دي محفوظة على السيرفر وهتتمسح نهائيًا. متأكد؟",
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text("إلغاء"),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text("حذف", style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    await cameraController.deleteExistingImage(imageId);
+    if (mounted) setState(() {});
+  }
+
   // =====================================================================
   // دوال اختيار طريقة الإضافة ووضع "كاميرا فقط"
   // =====================================================================
@@ -2268,13 +2303,18 @@ class _AddnewitemtoinventoryState extends State<Addnewitemtoinventory> {
           isDone: _hasCapturedImages,
         ),
       if (showSteps)
-        /// -------- معرض الصور الملتقطة --------
-        if (_hasCapturedImages) ...[
+        /// -------- معرض الصور: الموجودة على السيرفر + الملتقطة --------
+        if (_hasCapturedImages || _hasExistingImages) ...[
           const SizedBox(height: 16),
-          _CapturedPhotosGallery(
-            images: cameraController.images,
-            onAddMore: _openCamera,
-            onRemove: _removePhoto,
+          GetBuilder<InventoryController>(
+            builder: (c) => _CapturedPhotosGallery(
+              images: c.images,
+              existingImages: c.existingImages,
+              deletingExistingIds: c.deletingExistingImageIds,
+              onAddMore: _openCamera,
+              onRemove: _removePhoto,
+              onRemoveExisting: _removeExistingPhoto,
+            ),
           ),
         ],
       if (showSteps) const SizedBox(height: 12),
@@ -2819,15 +2859,24 @@ class _CapturedPhotosGallery extends StatelessWidget {
   final VoidCallback onAddMore;
   final ValueChanged<int> onRemove;
 
+  /// صور موجودة على السيرفر (من SearchAboutItem): {itemImageId, imageUrl, isMain}
+  final List<Map<String, dynamic>> existingImages;
+  final Set<int> deletingExistingIds;
+  final ValueChanged<int>? onRemoveExisting;
+
   const _CapturedPhotosGallery({
     required this.images,
     required this.onAddMore,
     required this.onRemove,
+    this.existingImages = const [],
+    this.deletingExistingIds = const {},
+    this.onRemoveExisting,
   });
 
   @override
   Widget build(BuildContext context) {
-    final bool canAddMore = images.length < 10;
+    final int total = images.length + existingImages.length;
+    final bool canAddMore = total < 10;
 
     return Container(
       width: double.infinity,
@@ -2856,7 +2905,9 @@ class _CapturedPhotosGallery extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Text(
-                "الصور الملتقطة (${images.length}/10)",
+                existingImages.isEmpty
+                    ? "الصور الملتقطة ($total/10)"
+                    : "صور المنتج ($total/10)",
                 style: const TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
@@ -2870,6 +2921,15 @@ class _CapturedPhotosGallery extends StatelessWidget {
             spacing: 10,
             runSpacing: 10,
             children: [
+              for (final img in existingImages)
+                _NetworkPhotoThumb(
+                  url: img['imageUrl'].toString(),
+                  isMain: img['isMain'] == true,
+                  isDeleting: deletingExistingIds.contains(img['itemImageId']),
+                  onRemove: onRemoveExisting == null
+                      ? null
+                      : () => onRemoveExisting!(img['itemImageId'] as int),
+                ),
               for (final img in images)
                 _PhotoThumb(
                   path: img['name'] as String,
@@ -2942,6 +3002,120 @@ class _PhotoThumb extends StatelessWidget {
             ),
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// صورة محفوظة على السيرفر — بتتعرض من الـ URL، وعليها زرار حذف وشارة "رئيسية".
+class _NetworkPhotoThumb extends StatelessWidget {
+  final String url;
+  final bool isMain;
+  final bool isDeleting;
+  final VoidCallback? onRemove;
+
+  const _NetworkPhotoThumb({
+    required this.url,
+    required this.isMain,
+    required this.isDeleting,
+    this.onRemove,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    Widget placeholder(Widget child) => Container(
+      width: 78,
+      height: 78,
+      color: _Palette.bg,
+      alignment: Alignment.center,
+      child: child,
+    );
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: Image.network(
+            url,
+            width: 78,
+            height: 78,
+            fit: BoxFit.cover,
+            loadingBuilder: (_, child, progress) => progress == null
+                ? child
+                : placeholder(
+                    const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+            errorBuilder: (_, __, ___) => placeholder(
+              const Icon(
+                Icons.broken_image_rounded,
+                color: _Palette.inkMuted,
+                size: 22,
+              ),
+            ),
+          ),
+        ),
+        if (isMain)
+          Positioned(
+            left: 4,
+            bottom: 4,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+              decoration: BoxDecoration(
+                color: _Palette.primary,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: const Text(
+                "رئيسية",
+                style: TextStyle(fontSize: 9, color: Colors.white),
+              ),
+            ),
+          ),
+        if (isDeleting)
+          Positioned.fill(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                color: Colors.black.withOpacity(0.45),
+                alignment: Alignment.center,
+                child: const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (onRemove != null && !isDeleting)
+          Positioned(
+            top: -6,
+            right: -6,
+            child: InkWell(
+              onTap: onRemove,
+              borderRadius: BorderRadius.circular(20),
+              child: Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: Colors.red.withOpacity(0.85),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 1.5),
+                ),
+                child: const Icon(
+                  Icons.delete_outline_rounded,
+                  size: 13,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }

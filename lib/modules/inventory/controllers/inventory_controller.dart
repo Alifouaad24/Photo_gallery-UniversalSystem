@@ -477,6 +477,7 @@ class InventoryController extends GetxController {
     newItemDetails = null;
     remoteFolderIdCreated = null;
     images.clear();
+    existingImages = [];
 
     if (wasEmpty && folderToDelete != null) {
       if (await folderToDelete.exists()) {
@@ -716,12 +717,57 @@ class InventoryController extends GetxController {
   bool searchingAboutItem = false;
   String searchResult = '';
 
+  /// صور المنتج الموجودة فعلًا على السيرفر (راجعة من SearchAboutItem).
+  /// كل عنصر: {itemImageId, imageUrl, isMain, ...}
+  List<Map<String, dynamic>> existingImages = [];
+  final Set<int> deletingExistingImageIds = {};
+
+  void clearExistingImages() {
+    existingImages = [];
+    deletingExistingImageIds.clear();
+    update();
+  }
+
+  /// حذف صورة موجودة على السيرفر (ImageUploader DELETE /{imageId}).
+  Future<bool> deleteExistingImage(int imageId) async {
+    if (deletingExistingImageIds.contains(imageId)) return false;
+    deletingExistingImageIds.add(imageId);
+    update();
+
+    try {
+      final result = await inventoryRepo.deleteUploadedImage(imageId);
+      final bool ok = result.fold(
+        (error) {
+          Get.snackbar(
+            "فشل",
+            "تعذر حذف الصورة",
+            backgroundColor: Colors.red,
+            colorText: Colors.white,
+            snackPosition: SnackPosition.BOTTOM,
+          );
+          return false;
+        },
+        (_) {
+          existingImages = existingImages
+              .where((img) => img['itemImageId'] != imageId)
+              .toList();
+          return true;
+        },
+      );
+      return ok;
+    } finally {
+      deletingExistingImageIds.remove(imageId);
+      update();
+    }
+  }
+
   /// تصحيح: كان ناقص إرجاع searchingAboutItem لـ false وعمل update()
   /// في الآخر، فأي مؤشر تحميل مربوط بيها كان هيفضل شغال للأبد. كمان
   /// أضفت معالجة لحالة الفشل بدل ما تتجاهل بصمت.
   Future<void> searchAboutItem(String value, {required bool isUpc}) async {
     searchingAboutItem = true;
     errorMessage = null;
+    existingImages = [];
     update();
 
     final result = await inventoryRepo.searchAboutItem(value, isUpc: isUpc);
@@ -733,6 +779,19 @@ class InventoryController extends GetxController {
       },
       (data) {
         searchResult = data['msg']?.toString() ?? '';
+
+        final rawImages = data['images'];
+        existingImages = rawImages is List
+            ? rawImages
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
+                  .where(
+                    (e) =>
+                        e['itemImageId'] is int &&
+                        (e['imageUrl']?.toString().isNotEmpty ?? false),
+                  )
+                  .toList()
+            : [];
         // بيتحدد مع كل بحث: لو المنتج موجود نخفي خطوات الإضافة، لو مش
         // موجود نظهرها (عشان لو بحث قبلها عن منتج موجود ميفضلش مخفي).
         showJustForAdd = !searchResult.contains('item already exist in item');

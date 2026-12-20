@@ -123,8 +123,8 @@ class _AddimagestoitemState extends State<Addimagestoitem> {
               /// اللي هتقرر تظهر زرار "حفظ المنتج" ولا لأ بناءً على عدد
               /// الصور اللي اتجمعت في controller.images.
               Positioned(
-                bottom: 40,
-                left: 20,
+                top: 100,
+                left: 12,
                 child: IconButton(
                   color: const Color.fromARGB(255, 91, 198, 41),
                   iconSize: 40,

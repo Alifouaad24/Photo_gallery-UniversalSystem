@@ -73,6 +73,8 @@ class SettingsView extends StatelessWidget {
                   (BioRequirements.platformKey, 'Platform', 'المنصة'),
                   (BioRequirements.categoryKey, 'Category', 'التصنيف'),
                   (BioRequirements.conditionKey, 'Item Condition', 'حالة المنتج'),
+                  (BioRequirements.titleKey, 'Item Title', 'عنوان المنتج'),
+                  (BioRequirements.descrKey, 'Item Description', 'وصف المنتج'),
                 ].indexed) ...[
                   if (i > 0) const Divider(height: 1),
                   _SwitchRow(

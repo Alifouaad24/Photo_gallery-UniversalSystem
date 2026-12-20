@@ -67,14 +67,16 @@ class InventoryModel {
   }
 
   /// الحقول الناقصة بالـ BIO حسب الإعدادات (نفس منطق لوحة التحكم على الويب).
-  /// UPC: العنوان + الوصف + السعر دايمًا إجبارية. SKU: السعر دايمًا إجباري.
-  /// Category / Platform / Brand / Size / Condition إجبارية فقط لو مفعّلة.
+  /// السعر دايمًا إجباري. باقي الحقول (Title / Description / Category /
+  /// Platform / Brand / Size / Condition) إجبارية فقط لو مفعّلة بالإعدادات.
   List<String> missingBioFields(BioRequirements req, {required bool isSku}) {
     final m = <String>[];
-    if (!isSku) {
-      if ((item?.itemDescription ?? '').trim().isEmpty) m.add('Title');
-      final details = (item?.itemDetails ?? '').trim();
-      if (details.isEmpty || details == ';') m.add('Description');
+    if (req.itemTitle && (item?.itemDescription ?? '').trim().isEmpty) {
+      m.add('Title');
+    }
+    final details = (item?.itemDetails ?? '').trim();
+    if (req.itemDescr && (details.isEmpty || details == ';')) {
+      m.add('Description');
     }
     if (item?.basePrice == null) m.add('Price');
 

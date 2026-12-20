@@ -123,14 +123,25 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
         .toList();
   }
   bool get _brandMissing => _req.brand && _blank(_brandingController);
-  bool get _titleMissing => !_isSku && _blank(_descriptionController);
+  bool get _titleMissing => _req.itemTitle && _blank(_descriptionController);
   bool get _detailsMissing {
     final d = _detailsController.text.trim();
-    return !_isSku && (d.isEmpty || d == ';');
+    return _req.itemDescr && (d.isEmpty || d == ';');
   }
 
   bool get _priceMissing =>
       double.tryParse(_itemPriceController.text.trim()) == null;
+
+  // الحقول الإجبارية حسب الإعدادات والناقصة → تمنع الحفظ (نفس الويب)
+  List<String> get _requiredMissing => [
+    if (_titleMissing) 'Title',
+    if (_detailsMissing) 'Description',
+    if (_categoryMissing) 'Category',
+    if (_platformMissing) 'Platform',
+    if (_brandMissing) 'Brand',
+    if (_sizeMissing) 'Size',
+    if (_conditionMissing) 'Condition',
+  ];
 
   List<String> get _missingFields => [
     if (_titleMissing) 'Title',
@@ -257,6 +268,19 @@ class _EditInventoryDialogState extends State<_EditInventoryDialog> {
   Future<void> _handleSave() async {
     if (!_formKey.currentState!.validate()) return;
     if (_isSaving) return;
+
+    final missing = _requiredMissing;
+    if (missing.isNotEmpty) {
+      Get.snackbar(
+        "حقول إجبارية ناقصة",
+        missing.join(', '),
+        backgroundColor: Colors.red.withOpacity(0.9),
+        colorText: Colors.white,
+        snackPosition: SnackPosition.BOTTOM,
+        margin: const EdgeInsets.all(12),
+      );
+      return;
+    }
 
     setState(() => _isSaving = true);
 
